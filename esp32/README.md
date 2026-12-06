@@ -10,10 +10,10 @@ of DOOM. A chip without PSRAM cannot hold it: the
 shell's state and a parsed program need well over the 320 KB a plain ESP32
 has. The numbers are below.
 
-It runs on the chip, and under Espressif's QEMU, which covers arithmetic,
+It runs on a DevKitC-1-N16R8 with the panel, all 54 keys and a LiPo, waking
+from deep sleep on a key. Under Espressif's QEMU it also covers arithmetic,
 recursion to the depth limit, every system app, power-off, and the session
-coming back on the next boot, though not the panel, the key matrix or
-deep-sleep wake.
+coming back on the next boot.
 
 ## Building
 
@@ -26,6 +26,10 @@ cd esp32
 idf.py build
 idf.py -p /dev/ttyACM0 flash monitor
 ```
+
+On a DevKitC-1 that is the port marked USB. The one marked UART flashes too,
+but the console is not on it: the output stops after the ROM's `entry` line,
+as if the boot had hung.
 
 Or with no ESP-IDF installed, from this repository's root:
 
@@ -78,7 +82,8 @@ USB port, and 26 to 37 belong to the flash and the octal PSRAM.
 The matrix is the pad's own layout from `src/hal/sim/keypad_ui.c`: row *r*, key
 *c* in that row goes to row pin *r* and column pin *c*, and a five-key row leaves
 column 5 unwired. Put a diode on each key if three keys at the corners of a
-rectangle might ever be down together.
+rectangle might ever be down together. Each press is logged at the console as
+`key row r col c`, to check the wiring against.
 
 The panel is the Adafruit 4694 breakout, as in [docs/hardware.md](../docs/hardware.md),
 on 3V3 logic. Only the lines that changed are sent, and VCOM is toggled once a
@@ -117,7 +122,15 @@ cannot be uploaded: with no dynamic linker it has to be built in, as DOOM is.
 Power-off saves the session, as everywhere, then the chip goes into deep sleep
 with every key row held low, so any key wakes it. Waking is a fresh start
 that restores the session from flash: under QEMU the shell is up 1.3 s after
-reset, which the real chip has yet to confirm. Auto-off goes the same way.
+reset, which the real chip has yet to time. Auto-off goes the same way.
+
+On battery, a single LiPo goes through a charger board with a boosted 5 V
+output, and that goes through a switch into the DevKit's 5V pin. A board that
+only passes the cell's 3.0–4.2 V on works through the same pin, but leaves the
+DevKit's 3.3 V regulator little headroom as the cell runs down. The board must
+keep its output up at deep-sleep current, or no key can wake the chip; many
+boost boards switch off at light load. Switch off before plugging in the
+DevKit's own USB port, or the two 5 V supplies meet.
 
 **Open:** VCOM stops while the chip sleeps, and the panel is still powered.
 The breakout cannot switch itself off, so either the panel's supply gets a
@@ -157,7 +170,7 @@ The layout fits 8 MB of flash.
 - **The USB drive.** The S3 has a USB device controller and TinyUSB has a
   mass-storage class, so this is possible, but it is not done. The inbox is
   written over the console instead, by `qdosctl`.
-- **A battery gauge**, until there is a battery.
+- **A battery gauge.** Nothing measures the cell yet.
 - **The time of day.** It reads as unset until something sets the clock. The
   RTC keeps the time through deep sleep, but nothing sets it yet.
 
